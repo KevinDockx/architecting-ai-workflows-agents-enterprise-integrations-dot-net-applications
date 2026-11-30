@@ -1,0 +1,15 @@
+﻿NORTHGLASS CONSULTING - SUBCONTRACTOR SKILLS PROFILE
+
+Name:           Rasmus Tolvanen
+Company:        Tolvanen Consulting Oy
+Email:          rasmus@tolvanen.example
+Primary role:   Senior .NET Engineer
+Experience:     9 years building distributed .NET systems and messaging integrations.
+
+Recent work:
+- Rebuilt the dispatch integration layer for a regional freight operator (2025-2026).
+- Introduced automated contract testing across six internal services.
+- Regular speaker at the Helsinki .NET user group.
+
+Availability:   From 2 November 2026, full time.
+References:     Available on request.

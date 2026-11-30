@@ -1,0 +1,35 @@
+﻿@using NorthglassOnboarding.Application.Capabilities
+@using NorthglassOnboarding.Web.Identity
+@inject ICallerContext CallerContext
+@{
+    var acting = CallerContext.Current;
+}
+
+@*
+    The demo's stand-in for sign-in. It only exists in Development; production takes the
+    caller from the authenticated principal.
+*@
+@if (CallerContext is DemoCallerContext)
+{
+    <form method="post" asp-page="/DemoIdentity"
+          asp-route-returnUrl="@($"{Context.Request.Path}{Context.Request.QueryString}")"
+          class="d-flex align-items-center gap-2" title="Development only: stands in for sign-in.">
+        <label for="demoCaller" class="small text-nowrap mb-0">
+            Acting as <span class="badge text-bg-warning">demo sign-in</span>
+        </label>
+        <select id="demoCaller" name="caller" class="form-select form-select-sm"
+            onchange="this.form.submit()">
+            @foreach (var caller in KnownCallers.All)
+            {
+                <option value="@caller.Name" selected="@(caller == acting)">@caller.Name</option>
+            }
+        </select>
+        <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Switch</button></noscript>
+    </form>
+}
+else
+{
+    <span class="navbar-text small">@(acting is null
+        ? "Not signed in: every action is refused"
+        : $"Signed in as {acting.Name}")</span>
+}

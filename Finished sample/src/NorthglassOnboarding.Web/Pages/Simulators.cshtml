@@ -1,0 +1,242 @@
+﻿@page
+@using NorthglassOnboarding.Application.Onboarding
+@using NorthglassOnboarding.Infrastructure.Contractors
+@model NorthglassOnboarding.Web.Pages.SimulatorsModel
+@{
+    ViewData["Title"] = "Simulators";
+}
+
+<h1>Simulators</h1>
+
+<p class="text-muted">
+    Local stand-ins for systems other teams own. They keep their records in
+        memory, so they
+    forget them when the application stops.
+</p>
+
+@if (Model.StatusMessage is not null)
+{
+    <div class="alert alert-info" role="alert">@Model.StatusMessage</div>
+}
+
+<h2 class="h4">Contractor registry</h2>
+
+<p>
+    Currently <strong>@Model.CurrentMode</strong>
+    @if (Model.CurrentMode == ContractorRegistryMode.Slow)
+    {
+        <span>with a delay of @Model.CurrentSlowDelay.TotalSeconds seconds</span>
+    }
+</p>
+
+<form method="post" class="mb-4">
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th></th>
+                <th>Mode</th>
+                <th>What the registry does</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var (mode, description) in SimulatorsModel.Modes)
+        {
+            <tr>
+                <td>
+                    <input class="form-check-input" type="radio"
+                        asp-for="SelectedMode" value="@mode" id="mode-@mode" />
+                </td>
+                <td><label for="mode-@mode"><code>@mode</code></label></td>
+                <td>@description</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label asp-for="SlowDelaySeconds" class="form-label"></label>
+            <input asp-for="SlowDelaySeconds" class="form-control" type="number"
+                min="0" max="60" />
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-primary">Apply</button>
+        </div>
+    </div>
+</form>
+
+<p class="text-muted small">
+    The fault modes apply to the handoff calls: creating a contractor and
+        looking one up by
+    idempotency key. Looking a contractor up by name and email always works.
+</p>
+
+<h3 class="h5">Contractors created since the simulator started</h3>
+
+@if (Model.CreatedContractors.Count == 0)
+{
+    <p class="text-muted">None yet.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Contractor</th>
+                <th>Subcontractor</th>
+                <th>Idempotency key</th>
+                <th>Correlation id</th>
+                <th>Created at (UTC)</th>
+                <th>Records with this key</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var contractor in Model.CreatedContractors)
+        {
+            var records = Model.RecordsWithKey(contractor.IdempotencyKey);
+            <tr>
+                <td><strong>@contractor.ContractorId</strong></td>
+                <td>@contractor.FullName<br /><span class="text-muted">@contractor.CompanyName</span></td>
+                <td><code>@contractor.IdempotencyKey</code></td>
+                <td><code>@contractor.CorrelationId</code></td>
+                <td>@contractor.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>
+                    @if (records == 1)
+                    {
+                        <span class="badge text-bg-success">1</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-danger">@records &mdash; duplicate</span>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h4">Approval platform</h2>
+
+<p>
+    Every approval the application has requested, as the platform sees it.
+        Answering one sends a
+    callback to <code>@SimulatorsModel.CallbackPath</code> over HTTP, exactly as a real platform would.
+    <strong>Deliver again</strong> repeats the same callback, as a platform retrying delivery does. The
+    platform does not know when a case moves on, so answering a request whose
+        case has moved on
+    delivers a stale result.
+</p>
+
+@if (Model.ApprovalRequests.Count == 0)
+{
+    <p class="text-muted">No approval has been requested yet. Accept a review to request one.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Reference</th>
+                <th>Request</th>
+                <th>Approver</th>
+                <th>For version</th>
+                <th>Case now</th>
+                <th>Answer</th>
+                <th>Last delivery</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var request in Model.ApprovalRequests)
+        {
+            var current = Model.CasesNow.GetValueOrDefault(request.Request.CaseId);
+            var last = request.Deliveries.LastOrDefault();
+            <tr>
+                <td><strong>@request.Reference</strong></td>
+                <td class="small">@request.Request.Summary</td>
+                <td>@request.Request.ApproverName</td>
+                <td>@request.Request.CaseVersion</td>
+                <td>
+                    @if (current is null)
+                    {
+                        <span class="text-muted">unknown</span>
+                    }
+                    else
+                    {
+                        <a asp-page="/Cases/Details" asp-route-id="@current.Id">@current.Reference</a>
+                        <div class="small">@current.Status, version @current.Version</div>
+                        @if (Model.HasMovedOn(request))
+                        {
+                            <span class="badge text-bg-warning">moved on: an answer now is stale</span>
+                        }
+                    }
+                </td>
+                <td>
+                    @if (request.Answer is null)
+                    {
+                        <span class="text-muted">waiting</span>
+                    }
+                    else
+                    {
+                        <span
+                            class="badge @(request.Answer == ApprovalOutcome.Approved
+                                ? "text-bg-success"
+                                : "text-bg-danger")">
+                            @request.Answer.ToString()!.ToLowerInvariant()
+                        </span>
+                    }
+                </td>
+                <td class="small">
+                    @if (last is null)
+                    {
+                        <span class="text-muted">none</span>
+                    }
+                    else
+                    {
+                        <span>HTTP @last.StatusCode</span>
+                        <div class="text-muted">@last.Response</div>
+                        @if (request.Deliveries.Count > 1)
+                        {
+                            <div>delivered @request.Deliveries.Count times</div>
+                        }
+                    }
+                </td>
+                <td class="text-nowrap">
+                    <form method="post" class="d-inline">
+                        <input type="hidden" name="reference"
+                            value="@request.Reference" />
+                        @if (request.Answer is null)
+                        {
+                            <button type="submit" asp-page-handler="Approve"
+                                    class="btn btn-sm btn-success">Approve</button>
+                            <button type="submit" asp-page-handler="RejectApproval"
+                                    class="btn btn-sm btn-outline-danger">Reject</button>
+                        }
+                        else
+                        {
+                            <button type="submit" asp-page-handler="DeliverAgain"
+                                    class="btn btn-sm btn-outline-secondary">Deliver again</button>
+                        }
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h4">Reviewer directory</h2>
+
+<p>
+    <code>IReviewerDirectory</code> has a local simulator with the people in the process, the owners of
+    the seeded engagements, who approve onboarding onto their engagements, and
+        the operations lead,
+    Ruth Calloway, who overdue approvals are escalated to.
+</p>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

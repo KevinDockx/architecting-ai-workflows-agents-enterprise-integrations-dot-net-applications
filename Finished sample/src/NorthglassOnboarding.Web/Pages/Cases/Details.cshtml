@@ -1,0 +1,866 @@
+﻿@page "{id:guid}"
+@using NorthglassOnboarding.Application.Capabilities
+@using NorthglassOnboarding.Application.Onboarding
+@using NorthglassOnboarding.Application.Outbox
+@using NorthglassOnboarding.Web.Pages
+@model NorthglassOnboarding.Web.Pages.Cases.DetailsModel
+@{
+    ViewData["Title"] = $"Case {Model.Case.Reference}";
+}
+
+<h1>Case @Model.Case.Reference</h1>
+
+<p>
+    Status <strong>@Model.Case.Status</strong>
+    &middot; version @Model.Case.Version
+    &middot; submitted @Model.Case.CreatedAt.ToString("yyyy-MM-dd HH:mm") by @Model.Case.CreatedBy
+    &middot; last changed @Model.Case.UpdatedAt.ToString("yyyy-MM-dd HH:mm")
+</p>
+
+<div asp-validation-summary="All" class="alert alert-warning" role="alert"></div>
+
+@if (Model.IsAnalyzing)
+{
+    <div class="alert alert-info" role="alert">
+        This case is queued for document analysis. The background service picks
+            it up within a
+        few seconds; refresh the page to see the result.
+    </div>
+}
+
+@if (Model.IsProvisioning)
+{
+    <div class="alert alert-info" role="alert">
+        The contractor handoff is in the outbox. The dispatcher delivers it to
+            the contractor
+        registry in the background; refresh the page to follow it.
+    </div>
+}
+
+@if (Model.Case.Status == OnboardingStatus.AwaitingApproval)
+{
+    <div class="alert alert-info" role="alert">
+        The review was accepted. A review is not an approval: the case waits for
+            the approvals below,
+        and provisioning starts only when every one of them is in.
+    </div>
+}
+
+@if (Model.RecoveryResult is not null)
+{
+    <div
+        class="alert @(Model.RecoverySucceeded ? "alert-success" : "alert-danger")"
+        role="alert">
+        <strong>Recovery.</strong> @Model.RecoveryResult
+    </div>
+}
+
+@if (Model.CoordinatorMessage is not null)
+{
+    <div
+        class="alert @(Model.CoordinatorSucceeded ? "alert-info" : "alert-danger")"
+        role="alert">
+        <strong>Coordinator.</strong> @Model.CoordinatorMessage
+    </div>
+}
+
+@if (Model.NeedsAttention)
+{
+    <div class="card border-danger mb-3">
+        <div class="card-header bg-danger text-white">
+            <strong>Needs attention: @Model.Case.AttentionReason</strong>
+            <span class="float-end">owned by the operations reviewer</span>
+        </div>
+        <div class="card-body">
+            @if (Model.AttentionException is { } attention)
+            {
+                <p class="mb-2"><code>@attention.RuleId</code> @attention.Description</p>
+            }
+            <p class="small text-muted">
+                Nothing retries on its own. Choose a way forward and say why; the action, who took it and
+                the reason are recorded in the case history, and only the
+                    operations reviewer may take it.
+            </p>
+            <form method="post" asp-page-handler="Recover"
+                asp-route-id="@Model.Case.Id" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <span class="form-label small mb-0 d-block">Acting as</span>
+                    <span class="small"><strong>@(Model.ActingAs?.Name ?? "nobody")</strong></span>
+                </div>
+                <div class="col-md-9">
+                    <label for="recoveryReason" class="form-label small mb-0">Reason (required)</label>
+                    <input id="recoveryReason" name="recoveryReason" class="form-control form-control-sm"
+                           placeholder="Why is this the right way forward?" />
+                </div>
+                <div class="col-12">
+                    @foreach (var rule in Model.RecoveryRules)
+                    {
+                        <button type="submit" name="recoveryAction" value="@rule.Action"
+                                class="btn btn-sm @(rule.Action == RecoveryActionType.Reject
+                                    ? "btn-outline-danger"
+                                    : "btn-dark") me-2">
+                            @DetailsModel.RecoveryLabel(rule.Action)
+                        </button>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card border-primary mb-3">
+            <div class="card-header bg-primary text-white">
+                <strong>Submitted by a person</strong>
+                <span class="float-end">authoritative</span>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <tbody>
+                        <tr><th>Subcontractor</th><td>@Model.Case.SubcontractorFullName</td></tr>
+                        <tr><th>Company</th><td>@Model.Case.SubcontractorCompanyName</td></tr>
+                        <tr><th>Email</th><td>@Model.Case.SubcontractorEmail</td></tr>
+                        <tr><th>Engagement</th><td>@Model.Case.EngagementId</td></tr>
+                        <tr><th>Proposed role</th><td>@Model.Case.ProposedRole</td></tr>
+                        <tr><th>Agreed daily rate</th><td>@Model.Case.AgreedRate.ToString("0.##")</td></tr>
+                        <tr><th>Start date</th><td>@Model.Case.StartDate.ToString("yyyy-MM-dd")</td></tr>
+                        <tr><th>End date</th><td>@Model.Case.EndDate.ToString("yyyy-MM-dd")</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-3">
+            <div class="card-header"><strong>Engagement reference data</strong></div>
+            <div class="card-body p-0">
+                @if (Model.Engagement is null)
+                {
+                    <p class="text-muted p-3 mb-0">No engagement found for @Model.Case.EngagementId.</p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            <tr><th>Client</th><td>@Model.Engagement.ClientName</td></tr>
+                            <tr><th>Allowed role</th><td>@Model.Engagement.AllowedRole</td></tr>
+                            <tr>
+                                <th>Maximum daily rate</th>
+                                <td>@Model.Engagement.MaximumRate.ToString("0.##")</td>
+                            </tr>
+                            <tr>
+                                <th>Engagement end date</th>
+                                <td>@Model.Engagement.EngagementEndDate.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                            <tr><th>Engagement owner</th><td>@Model.Engagement.EngagementOwner</td></tr>
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (Model.OrderedApprovals.Count > 0)
+{
+    <div class="card border-primary mb-3">
+        <div class="card-header">
+            <strong>Approvals</strong>
+            <span class="float-end">
+                a named person accepting responsibility, separate from the review
+                &middot; times in UTC
+            </span>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-sm mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>Approval</th>
+                        <th>Approver</th>
+                        <th>Reference</th>
+                        <th>For version</th>
+                        <th>Requested</th>
+                        <th>Reminder</th>
+                        <th>Escalation</th>
+                        <th>Expires</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var approval in Model.OrderedApprovals)
+                {
+                    <tr
+                        class="@(approval.RequestedForVersion == Model.Case.Version ? "" : "text-muted")">
+                        <td>@(approval.DecisionType == DecisionType.FinanceApproval
+                            ? "Finance"
+                            : "Engagement")</td>
+                        <td>@approval.ApproverName</td>
+                        <td><code>@approval.ExternalReference</code></td>
+                        <td>@approval.RequestedForVersion</td>
+                        <td>@approval.RequestedAt.ToString("HH:mm:ss")</td>
+                        <td>@approval.RemindAt.ToString("MM-dd HH:mm:ss")</td>
+                        <td>@approval.EscalateAt.ToString("MM-dd HH:mm:ss")</td>
+                        <td>@approval.ExpiresAt.ToString("MM-dd HH:mm:ss")</td>
+                        <td>
+                            @switch (approval.Status)
+                            {
+                                case ApprovalStatus.Approved:
+                                    <span class="badge text-bg-success">approved</span>
+                                    break;
+                                case ApprovalStatus.Rejected:
+                                    <span class="badge text-bg-danger">rejected</span>
+                                    break;
+                                case ApprovalStatus.Pending:
+                                    <span class="badge text-bg-warning">pending</span>
+                                    break;
+                                default:
+                                    <span class="badge text-bg-secondary">
+                                        @approval.Status.ToString().ToLowerInvariant()
+                                    </span>
+                                    break;
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.HasHandoff)
+{
+    <div class="card border-success mb-3">
+        <div class="card-header">
+            <strong>Contractor handoff</strong>
+            <span class="float-end">the registry owns the contractor; the case keeps the reference</span>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">
+                Contractor reference
+                @if (Model.Case.ContractorReference is null)
+                {
+                    <span class="text-muted">none yet</span>
+                }
+                else
+                {
+                    <strong>@Model.Case.ContractorReference</strong>
+                }
+            </p>
+
+            <h3 class="h6">Outbox</h3>
+            @if (Model.OutboxMessages.Count == 0)
+            {
+                <p class="text-muted">This case has published nothing to the outbox.</p>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Message</th>
+                            <th>State</th>
+                            <th>Attempts</th>
+                            <th>Committed at</th>
+                            <th>Next attempt / done at</th>
+                            <th>Last error</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var message in Model.OutboxMessages)
+                    {
+                        <tr>
+                            <td>
+                                <code>@message.Type</code>
+                                <div class="small text-muted">
+                                    correlation <code>@message.CorrelationId</code>
+                                </div>
+                                <div class="small"><code>@message.Payload</code></div>
+                            </td>
+                            <td>
+                                @switch (message.State)
+                                {
+                                    case OutboxMessageState.Processed:
+                                        <span class="badge text-bg-success">processed</span>
+                                        break;
+                                    case OutboxMessageState.Failed:
+                                        <span class="badge text-bg-danger">failed</span>
+                                        break;
+                                    default:
+                                        <span class="badge text-bg-warning">pending</span>
+                                        break;
+                                }
+                            </td>
+                            <td>@message.Attempts</td>
+                            <td>@message.CreatedAt.ToString("HH:mm:ss")</td>
+                            <td>@((message.ProcessedAt ?? message.NextAttemptAt).ToString("HH:mm:ss"))</td>
+                            <td class="small">@(message.LastError ?? "-")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+
+            <h3 class="h6">Handoff log</h3>
+            @if (Model.OrderedHandoffAttempts.Count == 0)
+            {
+                <p class="text-muted mb-0">The registry has not been called for this case yet.</p>
+            }
+            else
+            {
+                <table class="table table-sm mb-0">
+                    <thead>
+                        <tr>
+                            <th>When</th>
+                            <th>Attempt</th>
+                            <th>Outcome</th>
+                            <th>Idempotency key</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var attempt in Model.OrderedHandoffAttempts)
+                    {
+                        <tr>
+                            <td>@attempt.AttemptedAt.ToString("HH:mm:ss")</td>
+                            <td>@attempt.Attempt</td>
+                            <td>
+                                @switch (attempt.Outcome)
+                                {
+                                    case HandoffOutcome.Created:
+                                        <span class="badge text-bg-success">created</span>
+                                        break;
+                                    case HandoffOutcome.Reconciled:
+                                        <span class="badge text-bg-info">reconciled</span>
+                                        break;
+                                    case HandoffOutcome.Failed:
+                                        <span class="badge text-bg-warning">failed</span>
+                                        break;
+                                    default:
+                                        <span class="badge text-bg-danger">gave up</span>
+                                        break;
+                                }
+                            </td>
+                            <td><code>@attempt.IdempotencyKey</code></td>
+                            <td>@attempt.Detail</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+<partial name="_CasePreparation" model="Model" />
+
+<div class="card border-warning mb-3">
+    <div class="card-header bg-warning-subtle">
+        <strong>Proposed values</strong>
+        <span class="float-end">not applied to the case</span>
+    </div>
+    <div class="card-body p-0">
+        @if (Model.CandidateFactRows.Count == 0)
+        {
+            <p class="text-muted p-3 mb-0">No candidate facts. Nothing has been proposed for this case.</p>
+        }
+        else
+        {
+            <table class="table table-sm table-warning mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>Field</th>
+                        <th>Proposed value</th>
+                        <th>Submitted value</th>
+                        <th>Agrees?</th>
+                        <th>From document</th>
+                        <th>Source</th>
+                        <th>Proposed by</th>
+                        <th>Model</th>
+                        <th>Proposed at</th>
+                        <th>For version</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.CandidateFactRows)
+                {
+                    <tr>
+                        <td>@CandidateFactNames.Display(row.Fact.FactType)</td>
+                        <td><strong>@row.Fact.Value</strong></td>
+                        <td>@(row.SubmittedValue ?? "-")</td>
+                        <td>
+                            @if (row.Matches == true)
+                            {
+                                <span class="badge text-bg-success">agrees</span>
+                            }
+                            else if (row.Matches == false)
+                            {
+                                <span class="badge text-bg-danger">differs</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">not submitted</span>
+                            }
+                        </td>
+                        <td>@row.DocumentLabel</td>
+                        <td>
+                            @if (row.Fact.Source == CandidateFactSource.CapabilityCall)
+                            {
+                                <span class="badge text-bg-dark">capability call</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">model analysis</span>
+                            }
+                        </td>
+                        <td>@row.Fact.ProposedBy</td>
+                        <td>@(row.Fact.ModelId ?? "-")</td>
+                        <td>@row.Fact.ProposedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@row.Fact.CaseVersion</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+    @if (Model.ObservedInconsistencies.Count > 0)
+    {
+        <div class="card-footer">
+            <strong>The model also noticed</strong>
+            <ul class="mb-0">
+                @foreach (var observation in Model.ObservedInconsistencies)
+                {
+                    <li>
+                        @observation.Value
+                        <span class="text-muted">
+                            (@Model.DocumentLabel(observation.SupportingDocumentId))
+                        </span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+<h2 class="h5">Detected exceptions</h2>
+
+@if (Model.OrderedExceptions.Count == 0)
+{
+    <p class="text-muted">No exceptions. The deterministic rules found nothing to resolve.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Rule</th>
+                <th>Severity</th>
+                <th>Routed to</th>
+                <th>What it found</th>
+                <th>Submitted</th>
+                <th>Found</th>
+                <th>Resolution</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var caseException in Model.OrderedExceptions)
+        {
+            <tr class="@(caseException.IsResolved ? "text-muted" : "")">
+                <td><code>@caseException.RuleId</code></td>
+                <td>
+                    @if (caseException.Severity == CaseExceptionSeverity.Blocking)
+                    {
+                        <span class="badge text-bg-danger">blocking</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-secondary">warning</span>
+                    }
+                </td>
+                <td>@CallerRoleNames.Display(caseException.OwnerRole)</td>
+                <td>@caseException.Description</td>
+                <td>@(caseException.SubmittedValue ?? "-")</td>
+                <td>
+                    @if (caseException.FoundValue is null)
+                    {
+                        <span>-</span>
+                    }
+                    else
+                    {
+                        <strong>@caseException.FoundValue</strong>
+                        <div class="small text-muted">@caseException.FoundIn</div>
+                    }
+                </td>
+                <td class="small">
+                    @if (caseException.IsResolved)
+                    {
+                        <span class="badge text-bg-success">resolved</span>
+                        <span>by @caseException.ResolvedBy: @caseException.Resolution</span>
+                    }
+                    else if (Model.CanResolve(caseException))
+                    {
+                        <form method="post" asp-page-handler="ResolveException"
+                            asp-route-id="@Model.Case.Id" class="d-flex gap-1">
+                            <input type="hidden" name="exceptionId"
+                                value="@caseException.Id" />
+                            <input name="resolution"
+                                class="form-control form-control-sm"
+                                placeholder="Reason (required)" />
+                            <button type="submit" class="btn btn-sm btn-outline-success">Resolve</button>
+                        </form>
+                    }
+                    else if (Model.NeedsAttention
+                        && caseException.RuleId == Model.AttentionException?.RuleId)
+                    {
+                        <span class="text-danger">choose a recovery action above</span>
+                    }
+                    else if (!ExceptionRouting.RouteFor(caseException.RuleId).Waivable
+                        && caseException.Severity == CaseExceptionSeverity.Blocking)
+                    {
+                        <span class="text-danger">cannot be waived</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">open</span>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h5">Analysis log</h2>
+
+@if (Model.OrderedAnalysisRuns.Count == 0)
+{
+    <p class="text-muted">This case has not seen an analysis result yet.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Document</th>
+                <th>Outcome</th>
+                <th>Produced for version</th>
+                <th>Case version</th>
+                <th>Model</th>
+                <th>Recorded at</th>
+                <th>Detail</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var run in Model.OrderedAnalysisRuns)
+        {
+            <tr>
+                <td>@Model.DocumentLabel(run.SupportingDocumentId)</td>
+                <td>
+                    @switch (run.Outcome)
+                    {
+                        case AnalysisOutcome.Applied:
+                            <span class="badge text-bg-success">applied</span>
+                            break;
+                        case AnalysisOutcome.Rejected:
+                            <span class="badge text-bg-danger">rejected</span>
+                            break;
+                        case AnalysisOutcome.Stale:
+                            <span class="badge text-bg-warning">stale</span>
+                            break;
+                        default:
+                            <span class="badge text-bg-secondary">duplicate</span>
+                            break;
+                    }
+                </td>
+                <td>@run.ProducedForVersion</td>
+                <td>@run.CaseVersion</td>
+                <td>@run.ModelId</td>
+                <td>@run.RecordedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@run.Detail</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h5">Model-callable capabilities</h2>
+<p class="text-muted small mb-2">
+    Everything a model can select for this case. Authority is checked in
+        application code against
+    the caller and the case, never against a prompt. Contractor creation and
+        approval completion
+    are not on this surface.
+</p>
+
+<table class="table table-sm align-middle">
+    <thead>
+        <tr>
+            <th>Capability</th>
+            <th>Effect</th>
+            <th>What it may do</th>
+            <th>Who may call</th>
+            <th>Case must be</th>
+            <th>Most recent attempt</th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var row in Model.CapabilityRows)
+    {
+        <tr>
+            <td><code>@row.Name</code></td>
+            <td>@CapabilityDisplay.Effect(row.Rule?.Effect)</td>
+            <td class="small">@row.Description</td>
+            <td class="small">
+                @(row.Rule is null
+                    ? "nobody"
+                    : CapabilityDisplay.Roles(row.Rule.AllowedRoles))
+            </td>
+            <td class="small">
+                @(row.Rule is null
+                    ? "-"
+                    : CapabilityDisplay.Statuses(row.Rule.AllowedStatuses))
+            </td>
+            <td class="small">
+                @if (row.LastAttempt is null)
+                {
+                    <span class="text-muted">not called</span>
+                }
+                else
+                {
+                    <span class="badge @CapabilityDisplay.OutcomeBadge(row.LastAttempt.Outcome)">
+                        @row.LastAttempt.Outcome.ToString().ToLowerInvariant()
+                    </span>
+                    <span>by @row.LastAttempt.CallerName</span>
+                    <div class="text-muted">@row.LastAttempt.Detail</div>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<form method="post" asp-page-handler="InvokeCapability"
+    asp-route-id="@Model.Case.Id" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <span class="form-label small mb-0 d-block">Calling as</span>
+        <span class="small">
+            <strong>@(Model.ActingAs?.Name ?? "nobody")</strong>
+            <span class="text-muted">(change it with Acting as)</span>
+        </span>
+    </div>
+    <div class="col-md-3">
+        <label for="capability" class="form-label small mb-0">Capability</label>
+        <select id="capability" name="capability"
+            class="form-select form-select-sm">
+            @foreach (var row in Model.CapabilityRows)
+            {
+                <option value="@row.Name">@row.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="documentType" class="form-label small mb-0">Document</label>
+        <select id="documentType" name="documentType"
+            class="form-select form-select-sm">
+            @foreach (var documentType in DetailsModel.AnalysableDocumentTypes)
+            {
+                <option value="@documentType">@DocumentTypeNames.Display(documentType)</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="field" class="form-label small mb-0">Field</label>
+        <select id="field" name="field" class="form-select form-select-sm">
+            @foreach (var factType in Enum.GetValues<CandidateFactType>())
+            {
+                <option value="@factType"
+                        selected="@(factType == CandidateFactType.DailyRate)">
+                    @CandidateFactNames.Display(factType)
+                </option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="value" class="form-label small mb-0">Value</label>
+        <input id="value" name="value" class="form-control form-control-sm"
+            value="950" />
+    </div>
+    <div class="col-md-10">
+        <label for="reason" class="form-label small mb-0">Reason</label>
+        <input id="reason" name="reason" class="form-control form-control-sm"
+               value="The statement of work quotes a rate above the engagement maximum." />
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-sm btn-dark w-100">Call capability</button>
+    </div>
+</form>
+
+@if (Model.CapabilityCall is not null)
+{
+    <div class="card mb-3">
+        <div class="card-header small">
+            <strong>@Model.CapabilityCall</strong>
+            <span class="float-end text-muted">what a model would get back</span>
+        </div>
+        <div class="card-body p-2">
+            <pre class="mb-0 small">@Model.CapabilityResult</pre>
+        </div>
+    </div>
+}
+
+<h3 class="h6">Capability log</h3>
+
+@if (Model.OrderedCapabilityAttempts.Count == 0)
+{
+    <p class="text-muted">No capability has been called against this case.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>When</th>
+                <th>Capability</th>
+                <th>Caller</th>
+                <th>Role</th>
+                <th>Outcome</th>
+                <th>Case version</th>
+                <th>Detail</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var attempt in Model.OrderedCapabilityAttempts)
+        {
+            <tr>
+                <td>@attempt.AttemptedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td><code>@attempt.Capability</code></td>
+                <td>@attempt.CallerName</td>
+                <td>@CapabilityDisplay.Role(attempt.CallerRole)</td>
+                <td>
+                    <span class="badge @CapabilityDisplay.OutcomeBadge(attempt.Outcome)">
+                        @attempt.Outcome.ToString().ToLowerInvariant()
+                    </span>
+                </td>
+                <td>@attempt.CaseVersion</td>
+                <td>@attempt.Detail</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h5">Supporting documents</h2>
+
+@foreach (var document in Model.OrderedDocuments)
+{
+    <div class="card mb-3">
+        <div class="card-header">
+            @DocumentTypeNames.Display(document.DocumentType)
+            <span class="text-muted">&mdash; @document.FileName</span>
+        </div>
+        <div class="card-body">
+            <pre class="mb-0">@document.TextContent</pre>
+        </div>
+    </div>
+}
+
+<h2 class="h5">Case history</h2>
+<p class="text-muted small mb-2">
+    Everything the case recorded, oldest first: what the model proposed, what
+        the rules found, who decided
+    what, every approval request and callback, reminders, escalations, handoff
+        attempts, recovery actions,
+    refused capability calls, and coordinator runs with their specialist
+        handoffs.
+</p>
+
+<table class="table table-sm">
+    <thead>
+        <tr>
+            <th>When (UTC)</th>
+            <th>What</th>
+            <th>Who</th>
+            <th>Detail</th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var entry in Model.History)
+    {
+        <tr>
+            <td class="text-nowrap">@entry.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+            <td class="text-nowrap"><span class="badge @entry.Badge">@entry.Kind</span></td>
+            <td>@entry.Who</td>
+            <td>@entry.What</td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<h2 class="h5">Review</h2>
+
+@if (!Model.CanBeginReview && !Model.CanDecide && !Model.CanReject && !Model.CanRunAnalysis)
+{
+    <p class="text-muted">
+        This case is in status @Model.Case.Status. No further decisions are possible here.
+    </p>
+}
+else
+{
+    <form method="post">
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <span class="form-label d-block">Deciding as</span>
+                <strong>@(Model.ActingAs?.Name ?? "nobody")</strong>
+                <div class="small text-muted">
+                    @foreach (var rule in DetailsModel.ReviewRules)
+                    {
+                        <div>
+                            <code>@rule.Action</code>: @CapabilityDisplay.Roles(rule.AllowedRoles) only
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-8 mb-3">
+                <label asp-for="Notes" class="form-label"></label>
+                <textarea asp-for="Notes" class="form-control" rows="2"
+                          placeholder="What did you check, and what did you find?"></textarea>
+                <span asp-validation-for="Notes" class="text-danger"></span>
+            </div>
+        </div>
+
+        @if (Model.CanRunAnalysis)
+        {
+            <button type="submit" asp-page-handler="RunAnalysis"
+                    class="btn btn-warning">Run analysis</button>
+        }
+        @if (Model.CanBeginReview)
+        {
+            <button type="submit" asp-page-handler="BeginReview"
+                    class="btn btn-primary">Start manual review</button>
+        }
+        @if (Model.CanDecide)
+        {
+            @if (Model.OpenBlockingCount > 0)
+            {
+                <div class="alert alert-warning py-2" role="alert">
+                    @Model.OpenBlockingCount blocking exception(s) are still open.
+                    Resolve each one with a reason,
+                    or reject the case. Accepting the review is refused until
+                        then.
+                </div>
+            }
+            <button type="submit" asp-page-handler="Accept" class="btn btn-success">Accept review</button>
+        }
+        @if (Model.CanReject)
+        {
+            <button type="submit" asp-page-handler="Reject" class="btn btn-danger">Reject</button>
+        }
+        <a class="btn btn-outline-secondary" asp-page="/Cases/Index">Back to cases</a>
+    </form>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

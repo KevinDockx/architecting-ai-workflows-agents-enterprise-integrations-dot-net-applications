@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference
+        Include="..\NorthglassOnboarding.Application\NorthglassOnboarding.Application.csproj"
+        />
+    <ProjectReference
+        Include="..\NorthglassOnboarding.Infrastructure\NorthglassOnboarding.Infrastructure.csproj"
+        />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Foundry endpoint and key are developer secrets; they never go into
+        appsettings. -->
+    <UserSecretsId>northglass-onboarding</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

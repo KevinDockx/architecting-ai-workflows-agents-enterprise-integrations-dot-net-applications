@@ -1,0 +1,322 @@
+﻿@using NorthglassOnboarding.Application.Capabilities
+@using NorthglassOnboarding.Application.Onboarding
+@using NorthglassOnboarding.Web.Pages
+@model NorthglassOnboarding.Web.Pages.Cases.DetailsModel
+@{
+    var run = Model.LatestCoordinatorRun;
+}
+
+<div class="card border-info mb-3">
+    <div class="card-header bg-info-subtle">
+        <strong>Case-preparation coordinator</strong>
+        <span class="float-end">optional &middot; it proposes, the application writes</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            Two Microsoft Agent Framework agents. The coordinator decides which
+                analysis this case still needs and
+            hands one document at a time to the document specialist. It can read
+                the engagement requirements and the
+            contractor registry, and nothing else. It has no write tools: it
+                hands back a review package, which the
+            application validates and applies in one transaction, or not at all.
+                Run analysis stays the default.
+        </p>
+
+        @if (Model.CanPrepareWithCoordinator)
+        {
+            <form method="post" asp-page-handler="PrepareWithCoordinator"
+                asp-route-id="@Model.Case.Id"
+                class="row g-2 align-items-end mb-3">
+                <div class="col-md-4">
+                    <span class="form-label small mb-0 d-block">Acting as</span>
+                    <span class="small"><strong>@(Model.ActingAs?.Name ?? "nobody")</strong></span>
+                    @if (!Model.MayRunCoordinator)
+                    {
+                        <div class="small text-danger">
+                            Only the operations reviewer may start it; this attempt is
+                            refused and recorded.
+                        </div>
+                    }
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-sm btn-info">Prepare with coordinator</button>
+                </div>
+            </form>
+        }
+        else if (Model.Case.Status != OnboardingStatus.NeedsReview)
+        {
+            <p class="small mb-2">
+                Available to the operations reviewer when the case is in
+                <code>NeedsReview</code>.
+            </p>
+        }
+
+        @if (run is null)
+        {
+            <p class="text-muted mb-0">The coordinator has not run on this case.</p>
+        }
+        else
+        {
+            <h3 class="h6">
+                Run started @run.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") by @run.StartedBy
+                <span class="badge @CoordinatorBadge(run.Status)">@run.Status</span>
+            </h3>
+
+            <table class="table table-sm mb-3">
+                <tbody>
+                    <tr>
+                        <th class="w-25">Acting as</th>
+                        <td>
+                            @run.ActingAs
+                            <span class="text-muted">
+                                (role: @CallerRoleNames.Display(CallerRole.CasePreparationAgent))
+                            </span>
+                        </td>
+                    </tr>
+                    <tr><th>Model</th><td>@(run.ModelId ?? "-")</td></tr>
+                    <tr>
+                        <th>Guardrail instructions</th>
+                        <td>
+                            @(run.GuardrailInstructions switch
+                            {
+                                true => "included",
+                                false => "switched off",
+                                _ => "-"
+                            })
+                        </td>
+                    </tr>
+                    <tr><th>Prepared for version</th><td>@run.StartedForVersion</td></tr>
+                    <tr><th>Outcome</th><td>@(run.Outcome ?? "still running")</td></tr>
+                    @if (run.CancellationRequestedBy is not null)
+                    {
+                        <tr>
+                            <th>Cancel requested</th>
+                            <td>
+                                by @run.CancellationRequestedBy at
+                                @run.CancellationRequestedAt?.ToString("HH:mm:ss")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (run.Status == CoordinatorRunStatus.Running && run.CancellationRequestedBy is null)
+            {
+                <form method="post" asp-page-handler="CancelCoordinatorRun"
+                    asp-route-id="@Model.Case.Id"
+                    class="row g-2 align-items-end mb-3">
+                    <input type="hidden" name="runId" value="@run.Id" />
+                    <div class="col-md-4">
+                        <span class="form-label small mb-0 d-block">Acting as</span>
+                        <span class="small"><strong>@(Model.ActingAs?.Name ?? "nobody")</strong></span>
+                        @if (!Model.MayRunCoordinator)
+                        {
+                            <div class="small text-danger">
+                                Only the operations reviewer may cancel it; this attempt is
+                                refused and recorded.
+                            </div>
+                        }
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel run</button>
+                    </div>
+                </form>
+            }
+
+            <h4 class="h6">Capabilities selected, in order</h4>
+            @if (run.Steps.Count == 0)
+            {
+                <p class="text-muted small">None yet.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Agent</th>
+                            <th>Capability</th>
+                            <th>Outcome</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var step in run.Steps.OrderBy(step => step.Sequence))
+                    {
+                        <tr>
+                            <td>@step.Sequence</td>
+                            <td>@step.Agent</td>
+                            <td><code>@step.Capability</code></td>
+                            <td>
+                                <span
+                                    class="badge @CapabilityDisplay.OutcomeBadge(step.Outcome)"
+                                    >@(step.Outcome ==
+                                    CapabilityOutcome.Rejected
+                                        ? "refused"
+                                        : step.Outcome.ToString().ToLowerInvariant())</span>
+                            </td>
+                            <td class="small">@step.Detail</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+
+            <h4 class="h6">Specialist handoffs</h4>
+            @if (run.Handoffs.Count == 0)
+            {
+                <p class="text-muted small">No document has been handed to the document specialist.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Document</th>
+                            <th>Values it returned</th>
+                            <th>Observations</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var handoff in run.Handoffs.OrderBy(handoff => handoff.Sequence))
+                    {
+                        <tr>
+                            <td>@handoff.Sequence</td>
+                            <td>
+                                @DocumentTypeNames.Display(handoff.DocumentType)
+                                <div class="small text-muted">@handoff.Result.FileName</div>
+                            </td>
+                            <td class="small">
+                                @if (!handoff.Result.Analysed)
+                                {
+                                    <span class="badge text-bg-warning">not analysed</span>
+                                    <div>@handoff.Result.Detail</div>
+                                }
+                                else
+                                {
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var value in handoff.Result.Values)
+                                        {
+                                            <li>
+                                                @CandidateFactNames.Display(value.FactType) =
+                                                <strong>@value.Value</strong>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </td>
+                            <td class="small">
+                                @if (handoff.Result.Observations.Count == 0)
+                                {
+                                    <span class="text-muted">none</span>
+                                }
+                                else
+                                {
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var observation in handoff.Result.Observations)
+                                        {
+                                            <li>@observation</li>
+                                        }
+                                    </ul>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+
+            <h4 class="h6">
+                Review package
+                @if (run.Package is not null)
+                {
+                    <span
+                        class="badge @(run.Status == CoordinatorRunStatus.Completed
+                            ? "text-bg-success"
+                            : "text-bg-danger")">
+                        @(run.Status == CoordinatorRunStatus.Completed ? "applied" : "not applied")
+                    </span>
+                }
+            </h4>
+            @if (run.Package is not { } package)
+            {
+                <p class="text-muted small mb-0">
+                    @(run.Status == CoordinatorRunStatus.Running
+                        ? "Not handed back yet."
+                        : "No package was handed back.")
+                </p>
+            }
+            else
+            {
+                <p class="mb-2">@package.Summary</p>
+                @if (package.ProposedFacts is { Count: > 0 } facts)
+                {
+                    <table class="table table-sm">
+                        <thead><tr><th>Field</th><th>Value</th><th>From document</th></tr></thead>
+                        <tbody>
+                        @foreach (var fact in facts)
+                        {
+                            <tr>
+                                <td><code>@fact.Field</code></td>
+                                <td><strong>@fact.Value</strong></td>
+                                <td>@fact.SourceDocument</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+                @if (package.OpenQuestions is { Count: > 0 } questions)
+                {
+                    <strong class="small">Open questions</strong>
+                    <ul class="small">
+                        @foreach (var question in questions)
+                        {
+                            <li>@question</li>
+                        }
+                    </ul>
+                }
+                <p class="small mb-0">
+                    <strong>Human review requested:</strong>
+                    @(string.IsNullOrWhiteSpace(package.HumanReviewReason)
+                        ? "no"
+                        : package.HumanReviewReason)
+                </p>
+            }
+        }
+
+        @if (Model.EarlierCoordinatorRuns.Count > 0)
+        {
+            <h4 class="h6 mt-3">Earlier runs</h4>
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Started</th><th>By</th><th>Status</th><th>Outcome</th></tr></thead>
+                <tbody>
+                @foreach (var earlier in Model.EarlierCoordinatorRuns)
+                {
+                    <tr>
+                        <td class="text-nowrap">@earlier.StartedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td>@earlier.StartedBy</td>
+                        <td>
+                            <span class="badge @CoordinatorBadge(earlier.Status)">
+                                @earlier.Status
+                            </span>
+                        </td>
+                        <td class="small">@earlier.Outcome</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@functions {
+    private static string CoordinatorBadge(CoordinatorRunStatus status) => status switch
+    {
+        CoordinatorRunStatus.Running => "text-bg-info",
+        CoordinatorRunStatus.Completed => "text-bg-success",
+        CoordinatorRunStatus.Interrupted => "text-bg-secondary",
+        _ => "text-bg-danger"
+    };
+}

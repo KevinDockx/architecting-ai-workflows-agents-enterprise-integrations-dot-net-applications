@@ -1,0 +1,15 @@
+﻿NORTHGLASS CONSULTING - SUBCONTRACTOR SKILLS PROFILE
+
+Name:           Noor Haddad
+Company:        Haddad Systems BV
+Email:          noor@haddad.example
+Primary role:   Senior .NET Engineer
+Experience:     11 years building .NET services, event-driven integrations and Azure platforms.
+
+Recent work:
+- Led the migration of a ticketing back office to .NET 8 for a regional transport authority (2024-2026).
+- Designed the message contracts between a timetable planner and three downstream systems.
+- Coaches teams on contract testing and observability.
+
+Availability:   From 2 November 2026, full time.
+References:     Available on request.
