@@ -1,0 +1,15 @@
+﻿NORTHGLASS CONSULTING - SUBCONTRACTOR SKILLS PROFILE
+
+Name:           Ida Fernqvist
+Company:        Fernqvist Software AB
+Email:          ida@fernqvist.example
+Primary role:   Senior .NET Engineer
+Experience:     12 years building ASP.NET Core services and EF Core data access.
+
+Recent work:
+- Led the payments modernisation for a Nordic logistics operator (2024-2026).
+- Migrated a legacy WCF estate to ASP.NET Core minimal APIs.
+- Mentors two engineers and runs the internal code review guild.
+
+Availability:   From 2 November 2026, four days per week.
+References:     Available on request.

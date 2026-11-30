@@ -1,0 +1,121 @@
+﻿@page
+@model NorthglassOnboarding.Web.Pages.Cases.SubmitModel
+@{
+    ViewData["Title"] = "Submit an onboarding request";
+}
+
+<h1>Submit an onboarding request</h1>
+
+<p class="text-muted">
+    Attach the three supporting documents as plain text. Sample document sets
+        live in the
+    <code>samples</code> folder of this repository.
+</p>
+
+<form method="post" enctype="multipart/form-data">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <h2 class="h5">Subcontractor</h2>
+
+            <div class="mb-3">
+                <label asp-for="Input.SubcontractorFullName" class="form-label"></label>
+                <input asp-for="Input.SubcontractorFullName"
+                    class="form-control" />
+                <span asp-validation-for="Input.SubcontractorFullName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.SubcontractorCompanyName" class="form-label"></label>
+                <input asp-for="Input.SubcontractorCompanyName"
+                    class="form-control" />
+                <span asp-validation-for="Input.SubcontractorCompanyName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.SubcontractorEmail" class="form-label"></label>
+                <input asp-for="Input.SubcontractorEmail" class="form-control"
+                    placeholder="name@@example.com" />
+                <span asp-validation-for="Input.SubcontractorEmail" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.SubmittedBy" class="form-label"></label>
+                <input asp-for="Input.SubmittedBy" class="form-control" />
+                <span asp-validation-for="Input.SubmittedBy" class="text-danger"></span>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <h2 class="h5">Engagement</h2>
+
+            <div class="mb-3">
+                <label asp-for="Input.EngagementId" class="form-label"></label>
+                <select asp-for="Input.EngagementId"
+                    asp-items="Model.EngagementOptions" class="form-select">
+                    <option value="">Choose an engagement</option>
+                </select>
+                <span asp-validation-for="Input.EngagementId" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.ProposedRole" class="form-label"></label>
+                <input asp-for="Input.ProposedRole" class="form-control" />
+                <span asp-validation-for="Input.ProposedRole" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Input.AgreedRate" class="form-label"></label>
+                <input asp-for="Input.AgreedRate" class="form-control"
+                    type="number" step="1" min="1" />
+                <span asp-validation-for="Input.AgreedRate" class="text-danger"></span>
+            </div>
+
+            <div class="row">
+                <div class="col mb-3">
+                    <label asp-for="Input.StartDate" class="form-label"></label>
+                    <input asp-for="Input.StartDate" class="form-control"
+                        type="date" />
+                    <span asp-validation-for="Input.StartDate" class="text-danger"></span>
+                </div>
+                <div class="col mb-3">
+                    <label asp-for="Input.EndDate" class="form-label"></label>
+                    <input asp-for="Input.EndDate" class="form-control"
+                        type="date" />
+                    <span asp-validation-for="Input.EndDate" class="text-danger"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="h5">Supporting documents</h2>
+
+    <div class="row">
+        <div class="col-md-4 mb-3">
+            <label asp-for="Input.SkillsProfile" class="form-label"></label>
+            <input asp-for="Input.SkillsProfile" class="form-control"
+                type="file" accept=".txt" />
+            <span asp-validation-for="Input.SkillsProfile" class="text-danger"></span>
+        </div>
+        <div class="col-md-4 mb-3">
+            <label asp-for="Input.StatementOfWork" class="form-label"></label>
+            <input asp-for="Input.StatementOfWork" class="form-control"
+                type="file" accept=".txt" />
+            <span asp-validation-for="Input.StatementOfWork" class="text-danger"></span>
+        </div>
+        <div class="col-md-4 mb-3">
+            <label asp-for="Input.InsuranceCertificate" class="form-label"></label>
+            <input asp-for="Input.InsuranceCertificate" class="form-control"
+                type="file" accept=".txt" />
+            <span asp-validation-for="Input.InsuranceCertificate" class="text-danger"></span>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Submit request</button>
+    <a class="btn btn-outline-secondary" asp-page="/Cases/Index">Cancel</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,20 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Home";
+}
+
+<h1>Subcontractor onboarding</h1>
+
+<p class="lead">
+    Northglass Consulting staffs client engagements with specialist
+        subcontractors.
+    An engagement manager submits an onboarding request, and an operations
+        reviewer
+    reads the supporting documents and compares them with the submitted form.
+</p>
+
+<p>Every step in this application is manual today.</p>
+
+<a class="btn btn-primary" asp-page="/Cases/Index">View onboarding cases</a>
+<a class="btn btn-outline-secondary" asp-page="/Cases/Submit">Submit a request</a>

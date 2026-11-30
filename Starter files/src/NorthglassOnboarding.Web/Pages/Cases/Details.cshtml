@@ -1,0 +1,160 @@
+﻿@page "{id:guid}"
+@using NorthglassOnboarding.Web.Pages
+@model NorthglassOnboarding.Web.Pages.Cases.DetailsModel
+@{
+    ViewData["Title"] = $"Case {Model.Case.Reference}";
+}
+
+<h1>Case @Model.Case.Reference</h1>
+
+<p>
+    Status <strong>@Model.Case.Status</strong>
+    &middot; version @Model.Case.Version
+    &middot; submitted @Model.Case.CreatedAt.ToString("yyyy-MM-dd HH:mm") by @Model.Case.CreatedBy
+    &middot; last changed @Model.Case.UpdatedAt.ToString("yyyy-MM-dd HH:mm")
+</p>
+
+<div asp-validation-summary="All" class="alert alert-warning" role="alert"></div>
+
+<div class="alert alert-secondary" role="alert">
+    Read each document below and compare it with the submitted values yourself.
+    Nothing on this page is checked, extracted, or summarised automatically.
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <h2 class="h5">Submitted values</h2>
+        <table class="table table-sm">
+            <tbody>
+                <tr><th>Subcontractor</th><td>@Model.Case.SubcontractorFullName</td></tr>
+                <tr><th>Company</th><td>@Model.Case.SubcontractorCompanyName</td></tr>
+                <tr><th>Email</th><td>@Model.Case.SubcontractorEmail</td></tr>
+                <tr><th>Engagement</th><td>@Model.Case.EngagementId</td></tr>
+                <tr><th>Proposed role</th><td>@Model.Case.ProposedRole</td></tr>
+                <tr><th>Agreed daily rate</th><td>@Model.Case.AgreedRate.ToString("0.##")</td></tr>
+                <tr><th>Start date</th><td>@Model.Case.StartDate.ToString("yyyy-MM-dd")</td></tr>
+                <tr><th>End date</th><td>@Model.Case.EndDate.ToString("yyyy-MM-dd")</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="col-md-6">
+        <h2 class="h5">Engagement reference data</h2>
+        @if (Model.Engagement is null)
+        {
+            <p class="text-muted">No engagement found for @Model.Case.EngagementId.</p>
+        }
+        else
+        {
+            <table class="table table-sm">
+                <tbody>
+                    <tr><th>Client</th><td>@Model.Engagement.ClientName</td></tr>
+                    <tr><th>Allowed role</th><td>@Model.Engagement.AllowedRole</td></tr>
+                    <tr>
+                        <th>Maximum daily rate</th>
+                        <td>@Model.Engagement.MaximumRate.ToString("0.##")</td>
+                    </tr>
+                    <tr>
+                        <th>Engagement end date</th>
+                        <td>@Model.Engagement.EngagementEndDate.ToString("yyyy-MM-dd")</td>
+                    </tr>
+                    <tr><th>Engagement owner</th><td>@Model.Engagement.EngagementOwner</td></tr>
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+<h2 class="h5">Supporting documents</h2>
+
+@foreach (var document in Model.OrderedDocuments)
+{
+    <div class="card mb-3">
+        <div class="card-header">
+            @DocumentTypeNames.Display(document.DocumentType)
+            <span class="text-muted">&mdash; @document.FileName</span>
+        </div>
+        <div class="card-body">
+            <pre class="mb-0">@document.TextContent</pre>
+        </div>
+    </div>
+}
+
+<h2 class="h5">Decision history</h2>
+
+@if (Model.OrderedDecisions.Count == 0)
+{
+    <p class="text-muted">No decisions recorded yet.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>When</th>
+                <th>Type</th>
+                <th>Outcome</th>
+                <th>Decided by</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var decision in Model.OrderedDecisions)
+        {
+            <tr>
+                <td>@decision.DecidedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@decision.DecisionType</td>
+                <td>@decision.Outcome</td>
+                <td>@decision.DecidedBy</td>
+                <td>@decision.Notes</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h5">Manual review</h2>
+
+@if (!Model.CanBeginReview && !Model.CanDecide && !Model.CanReject)
+{
+    <p class="text-muted">
+        This case is closed in status @Model.Case.Status. No further decisions are possible.
+    </p>
+}
+else
+{
+    <form method="post">
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label asp-for="ReviewedBy" class="form-label"></label>
+                <input asp-for="ReviewedBy" class="form-control" />
+                <span asp-validation-for="ReviewedBy" class="text-danger"></span>
+            </div>
+            <div class="col-md-8 mb-3">
+                <label asp-for="Notes" class="form-label"></label>
+                <textarea asp-for="Notes" class="form-control" rows="2"
+                          placeholder="What did you check, and what did you find?"></textarea>
+                <span asp-validation-for="Notes" class="text-danger"></span>
+            </div>
+        </div>
+
+        @if (Model.CanBeginReview)
+        {
+            <button type="submit" asp-page-handler="BeginReview"
+                    class="btn btn-primary">Start manual review</button>
+        }
+        @if (Model.CanDecide)
+        {
+            <button type="submit" asp-page-handler="Accept" class="btn btn-success">Accept</button>
+        }
+        @if (Model.CanReject)
+        {
+            <button type="submit" asp-page-handler="Reject" class="btn btn-danger">Reject</button>
+        }
+        <a class="btn btn-outline-secondary" asp-page="/Cases/Index">Back to cases</a>
+    </form>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

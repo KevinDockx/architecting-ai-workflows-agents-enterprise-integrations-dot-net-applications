@@ -1,0 +1,18 @@
+﻿STATEMENT OF WORK
+
+Engagement:     ENG-4471
+Client:         Halden Rail
+Supplier:       Tolvanen Consulting Oy
+Consultant:     Rasmus Tolvanen
+Role:           Senior .NET Engineer
+
+Period:         2 November 2026 to 31 March 2027
+Daily rate:     EUR 950
+Invoicing:      Monthly in arrears, 30 day payment terms.
+
+Scope:
+Backend development on the Halden Rail scheduling platform, including integration
+work with the existing dispatch systems.
+
+Signed for the supplier:  R. Tolvanen, 12 October 2026
+Signed for Northglass:    M. Hollands, 13 October 2026

@@ -1,0 +1,18 @@
+﻿STATEMENT OF WORK
+
+Engagement:     ENG-4471
+Client:         Halden Rail
+Supplier:       Fernqvist Software AB
+Consultant:     Ida Fernqvist
+Role:           Senior .NET Engineer
+
+Period:         2 November 2026 to 31 March 2027
+Daily rate:     EUR 850
+Invoicing:      Monthly in arrears, 30 day payment terms.
+
+Scope:
+Backend development on the Halden Rail scheduling platform, including API design,
+data access, and production support handover at the end of the engagement.
+
+Signed for the supplier:  I. Fernqvist, 14 October 2026
+Signed for Northglass:    M. Hollands, 15 October 2026
